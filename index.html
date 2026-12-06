@@ -354,33 +354,52 @@
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let screenRef = Math.sqrt(width * height);
     const bubbles = [];
 
+    function getBaseRadius() {
+      // Stejný poměr plochy bublin vůči ploše obrazovky na mobilu i na PC (~15–16 % plochy)
+      const areaBased = screenRef * 0.085;
+      const maxFit = Math.min(width, height) * 0.18;
+      return Math.max(22, Math.min(areaBased, maxFit));
+    }
+
     function resizeCanvas() {
+      const prevWidth = width || window.innerWidth;
+      const prevHeight = height || window.innerHeight;
+      const prevRef = screenRef || Math.sqrt(prevWidth * prevHeight);
+
       width = window.innerWidth;
       height = window.innerHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
+      screenRef = Math.sqrt(width * height);
+
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const baseR = getBaseRadius();
+      const speedScale = screenRef / prevRef;
+
       for (const b of bubbles) {
-        b.x = Math.max(b.r, Math.min(width - b.r, b.x));
-        b.y = Math.max(b.r, Math.min(height - b.r, b.y));
+        b.r = baseR * b.rFactor;
+        b.mass = b.r * b.r;
+        b.vx *= speedScale;
+        b.vy *= speedScale;
+        b.x = Math.max(b.r, Math.min(width - b.r, (b.x / prevWidth) * width));
+        b.y = Math.max(b.r, Math.min(height - b.r, (b.y / prevHeight) * height));
       }
     }
 
     function initBubbles() {
       bubbles.length = 0;
-      // Poloměr přibližně podle ciferníku (~130 px na desktopu, přiměřeně zmenšený na malých displejích)
-      const watchEl = document.querySelector('.watch-svg');
-      const dialDiameter = watchEl ? watchEl.getBoundingClientRect().width * 0.8 : Math.min(width * 0.65, 260);
-      const maxSafeRadius = Math.min(width, height) * 0.24;
-      const baseRadius = Math.max(46, Math.min(dialDiameter / 2, maxSafeRadius));
+      const baseRadius = getBaseRadius();
 
       for (let i = 0; i < BUBBLE_COUNT; i++) {
-        const r = baseRadius * (0.82 + Math.random() * 0.32);
-        const speed = 42 + Math.random() * 48; // px/s
+        const rFactor = 0.82 + Math.random() * 0.32;
+        const r = baseRadius * rFactor;
+        // Rychlost v poměru k rozměru obrazovky (stejné tempo na mobilu i na PC)
+        const speed = screenRef * (0.045 + Math.random() * 0.045);
         const dir = Math.random() * Math.PI * 2;
         const tint = TINTS[i % TINTS.length];
 
@@ -413,6 +432,7 @@
           vx: Math.cos(dir) * speed,
           vy: Math.sin(dir) * speed,
           r,
+          rFactor,
           mass: r * r,
           tint
         });
